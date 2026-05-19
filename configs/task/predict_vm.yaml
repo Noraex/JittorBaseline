@@ -1,0 +1,20 @@
+mode: predict
+seed: 42
+
+runtime:
+  use_cuda: 1
+
+components:
+  data: predict
+  transform: predict
+  model: vm
+  system: vm
+
+writer:
+  __target__: vm
+  save_dir: results
+  save_name: denoised
+  output_format: npy
+
+# Replace with your trained checkpoint path.
+load_ckpt: experiments/checkpoint_0.pkl

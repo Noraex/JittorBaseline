@@ -1,0 +1,30 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Large datasets
+dataset_train/
+dataset_test_noisy/
+*.tar.gz
+*.zip
+
+# Prediction outputs and submission artifacts
+results/
+result.zip
+release/
+
+# Experiments: keep the small baseline checkpoint, ignore other generated runs
+experiments/*
+!experiments/checkpoint_0.pkl
+
+# Local/editor files
+.DS_Store
+Thumbs.db
+*.log
+tools/新建 文本文档.txt
