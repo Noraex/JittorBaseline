@@ -15,6 +15,11 @@ python -m pip install -r requirements.txt
 
 如果使用 GPU，请确认 Jittor 能正常启用 CUDA。配置文件中的 `runtime.use_cuda` 控制是否使用 GPU。
 
+`requirements.txt` 也包含了可视化脚本需要的依赖：
+
+- `open3d`：打开交互式点云窗口
+- `matplotlib`：当 Open3D GUI 不可用时，保存对比预览图
+
 ## 数据集位置
 
 请把数据集解压到仓库根目录，保持下面的目录结构：
@@ -125,6 +130,35 @@ python evaluate.py \
 ```
 
 如果比赛没有公开 ground truth，则主要通过提交平台分数验证。
+
+## 可视化结果
+
+可以用 `tools/visualize_npy_open3d.py` 对比噪声点云和推理后的点云。
+
+按样本相对路径查看：
+
+```bash
+python tools/visualize_npy_open3d.py \
+  --sample shapenet/<synset_id>/<model_id> \
+  --noisy_root dataset_test_noisy \
+  --denoised_root results/dataset_test_noisy
+```
+
+也可以直接指定两个 `.npy` 文件：
+
+```bash
+python tools/visualize_npy_open3d.py \
+  --noisy dataset_test_noisy/shapenet/<synset_id>/<model_id>/noisy.npy \
+  --denoised results/dataset_test_noisy/shapenet/<synset_id>/<model_id>/denoised.npy
+```
+
+常用参数：
+
+- `--mode side_by_side`：左右对比，默认模式
+- `--mode overlay`：红蓝叠加对比
+- `--mode denoised`：只看降噪结果
+- `--max_points 50000`：最多显示多少点，点太多时可以调小
+- `--save_png preview.png`：没有图形界面时保存预览图
 
 ## 调参位置
 

@@ -1,5 +1,7 @@
 jittor
 numpy
+matplotlib
+open3d
 trimesh
 scipy
 omegaconf
