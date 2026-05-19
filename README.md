@@ -89,13 +89,13 @@ results/dataset_test_noisy/shapenet/<synset_id>/<model_id>/denoised.npy
 
 ```bash
 cd results/dataset_test_noisy
-zip -r ../../result.zip shapenet
+zip -r ../../results.zip shapenet
 ```
 
 最终压缩包结构应为：
 
 ```text
-result.zip
+results.zip
   shapenet/
     <synset_id>/
       <model_id>/
@@ -193,7 +193,7 @@ configs/transform/predict.yaml
 - `configs/transform/predict.yaml`
   - 推理阶段 patch 和采样策略，调大会更慢，但可能更稳定。
 
-建议队友每次只改一到两个参数，并记录对应 checkpoint、配置文件和验证分数，方便回退和比较。
+建议每次只改一到两个参数，并记录对应 checkpoint、配置文件和验证分数，方便回退和比较。
 
 ## 仓库中应该保留的内容
 
