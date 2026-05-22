@@ -1,0 +1,29 @@
+mode: train
+seed: 43
+
+runtime:
+  use_cuda: 1
+
+components:
+  data: train
+  transform: refine_low_noise
+  model: vm
+  system: refine_checkpoints27
+
+optimizer:
+  __target__: adam
+  lr: 0.0002
+  weight_decay: 0.0
+
+loss:
+  loss: 1.0
+
+trainer:
+  epochs: 15
+
+writer:
+  __target__: dummy
+
+# Keep the model architecture in configs/model/vm.yaml exactly the same as the
+# architecture used to train this checkpoint.
+load_ckpt: checkpoints/chekpoints27.pkl

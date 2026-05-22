@@ -1,0 +1,22 @@
+mode: predict
+seed: 42
+
+runtime:
+  use_cuda: 1
+
+components:
+  data: predict_refine_checkpoints27
+  transform: predict
+  model: vm
+  system: vm
+
+writer:
+  __target__: vm
+  save_dir: results_refine_checkpoints27
+  save_name: denoised
+  output_format: npy
+
+# Replace this with the best/last checkpoint produced by
+# train_refine_checkpoints27.yaml, for example:
+# experiments_refine_checkpoints27/20260523_013000/checkpoint_14.pkl
+load_ckpt: experiments_refine_checkpoints27/CHANGE_ME/checkpoint_14.pkl

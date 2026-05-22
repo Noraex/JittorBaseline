@@ -26,6 +26,10 @@ class VelocityModule(ModelSpec):
         
         # score-matching
         self.dsm_sigma = cfg['dsm_sigma']
+        self.predict_num_steps = cfg.get('predict_num_steps', 1)
+        self.predict_patch_size = cfg.get('predict_patch_size', 1000)
+        self.predict_seed_k = cfg.get('predict_seed_k', 6)
+        self.predict_seed_k_alpha = cfg.get('predict_seed_k_alpha', 1)
         
         # networks
         self.encoder = FeatureExtraction(
@@ -110,7 +114,7 @@ class VelocityModule(ModelSpec):
         pc_noisy_batch = batch['pc_noisy']
         assert pc_noisy_batch.ndim == 3
         
-        num_steps = 1
+        num_steps = self.predict_num_steps
         res = []
         for i, pc_noisy in enumerate(pc_noisy_batch):
             pc_next = pc_noisy
@@ -118,9 +122,9 @@ class VelocityModule(ModelSpec):
                 pc_next = patch_based_denoise(
                     model=self,
                     pcl_noisy=pc_next,
-                    patch_size=1000,
-                    seed_k=6,
-                    seed_k_alpha=1,
+                    patch_size=self.predict_patch_size,
+                    seed_k=self.predict_seed_k,
+                    seed_k_alpha=self.predict_seed_k_alpha,
                 )
             # # cd will be calculated as:
             # print(chamfer_distance_unit_sphere(pc_next.unsqueeze(0), batch['pc_clean'][i].unsqueeze(0)))

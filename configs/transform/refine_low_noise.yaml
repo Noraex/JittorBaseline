@@ -1,0 +1,46 @@
+train_transform:
+  augments:
+    - __target__: sample
+      num_samples: 32768
+      num_vertex_samples: 1024
+
+    - __target__: normalize_pc
+
+    # Stage-2 refinement: residual noise after the first denoiser should be
+    # smaller than the original 0.005-0.020 training noise.
+    - __target__: add_noise
+      noise_std_min: 0.001
+      noise_std_max: 0.008
+
+    - __target__: linear
+      scale: [0.9, 1.1]
+      rotate_x_range: [-180, 180]
+      rotate_y_range: [-180, 180]
+      rotate_z_range: [-180, 180]
+      scale_p: 0.3
+      rotate_p: 0.5
+
+    - __target__: patch
+      patch_size: 1000
+      num_patches: 1
+      train_cvm_network: False
+
+validate_transform:
+  augments:
+    - __target__: sample
+      num_samples: 32768
+      num_vertex_samples: 1024
+
+    - __target__: normalize_pc
+
+    - __target__: add_noise
+      noise_std_min: 0.001
+      noise_std_max: 0.008
+
+    - __target__: patch
+      patch_size: 1000
+      num_patches: 1
+      train_cvm_network: False
+
+predict_transform:
+  augments: []
