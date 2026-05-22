@@ -44,6 +44,7 @@ class VMSystem(DummySystem):
         
         ckpt_save_dir: str="experiments",
         ckpt_save_name: str="checkpoint",
+        train_hyperparams=None,
     ):
         super().__init__(
             dataset_module=dataset_module,
@@ -54,6 +55,7 @@ class VMSystem(DummySystem):
             writer=writer,
             ckpt_save_dir=ckpt_save_dir,
             ckpt_save_name=ckpt_save_name,
+            train_hyperparams=train_hyperparams,
         )
     
     # override functions in dummy system if you want to implement training/validation/prediction logic

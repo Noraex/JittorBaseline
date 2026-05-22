@@ -1,6 +1,8 @@
 from collections import defaultdict
+from datetime import datetime
+import json
 from jittor import optim
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 from tqdm import tqdm
 
 import jittor as jt
@@ -48,10 +50,13 @@ class DummySystem():
         
         ckpt_save_dir: str="experiments",
         ckpt_save_name: str="checkpoint",
+        train_hyperparams: Optional[Dict[str, Any]] = None,
     ):
         self.dataset_module = dataset_module
         self.model = model
         self.loss_config = loss_config
+        self.train_hyperparams = train_hyperparams
+        self._ckpt_base_dir = ckpt_save_dir
         self.ckpt_save_dir = ckpt_save_dir
         self.ckpt_save_name = ckpt_save_name
         self.writer = writer
@@ -65,6 +70,37 @@ class DummySystem():
             self.optimizer = None
         
         self._validation_loss = defaultdict(list)
+        self._log_path: Optional[str] = None
+        self._epoch_train_losses: List[float] = []
+    
+    def _setup_run_dir(self) -> None:
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        self.ckpt_save_dir = os.path.join(self._ckpt_base_dir, stamp)
+        os.makedirs(self.ckpt_save_dir, exist_ok=True)
+        self._log_path = os.path.join(self.ckpt_save_dir, "log.txt")
+        print(f"\033[92mExperiment dir: {self.ckpt_save_dir}\033[0m")
+    
+    def _log(self, msg: str) -> None:
+        if self._log_path is None:
+            return
+        line = f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {msg}\n"
+        with open(self._log_path, "a", encoding="utf-8") as f:
+            f.write(line)
+    
+    def _log_hyperparams(self) -> None:
+        if not self.train_hyperparams:
+            return
+        body = json.dumps(self.train_hyperparams, indent=2, ensure_ascii=False, default=str)
+        sep = "=" * 60
+        block = f"{sep}\nTraining hyperparameters:\n{body}\n{sep}"
+        print(block)
+        if self._log_path is None:
+            return
+        stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        with open(self._log_path, "a", encoding="utf-8") as f:
+            f.write(f"[{stamp}] {sep}\n")
+            f.write(f"Training hyperparameters:\n{body}\n")
+            f.write(f"{sep}\n")
     
     def forward(self, batch, validate: bool=False): # return loss sum
         loss_dict = self.model.training_step(batch)
@@ -96,7 +132,7 @@ class DummySystem():
         return loss_sum
     
     def on_train_epoch_start(self):
-        pass
+        self._epoch_train_losses = []
     
     def on_train_batch_start(self):
         pass
@@ -124,7 +160,13 @@ class DummySystem():
         pass
     
     def on_validation_epoch_end(self):
-        pass
+        if not self._validation_loss:
+            return
+        self._log("Validation:")
+        for key in sorted(self._validation_loss.keys()):
+            values = self._validation_loss[key]
+            if values:
+                self._log(f"  {key}: {sum(values) / len(values):.6f} (n={len(values)})")
     
     def on_before_optimizer_step(self, optimizer):
         pass
@@ -146,10 +188,14 @@ class DummySystem():
     
     def train(self):
         assert self.optimizer is not None, "optimizer is None, cannot train"
+        self._setup_run_dir()
+        self._log_hyperparams()
+        self._log(f"Training started, epochs={self.epochs}")
         self.model.set_predict(False)
         for epoch in range(self.epochs):
             self.model.train()
             self.on_train_epoch_start()
+            self._log(f"Epoch {epoch} train start")
             train_dataloader = self.dataset_module.train_dataloader()
             assert train_dataloader is not None, "train_dataloader is None"
             pbar = tqdm(train_dataloader, total=len(train_dataloader)//train_dataloader.batch_size) # type: ignore
@@ -158,10 +204,18 @@ class DummySystem():
                 loss = self.training_step(batch)
                 self.optimizer.zero_grad()
                 self.optimizer.backward(loss)
-                pbar.set_description(f"Epoch {epoch}, Loss: {_get_item(loss)}")
+                loss_val = _get_item(loss)
+                self._epoch_train_losses.append(loss_val)
+                pbar.set_description(f"Epoch {epoch}, Loss: {loss_val}")
                 self.on_before_optimizer_step(self.optimizer)
                 self.optimizer.step()
                 self.on_train_batch_end()
+            if self._epoch_train_losses:
+                avg_train = sum(self._epoch_train_losses) / len(self._epoch_train_losses)
+                self._log(
+                    f"Epoch {epoch} train loss_sum: {avg_train:.6f} "
+                    f"(n={len(self._epoch_train_losses)})"
+                )
             self.on_train_epoch_end()
             
             self.model.eval()
@@ -170,6 +224,7 @@ class DummySystem():
                 self.on_validation_epoch_start()
                 if isinstance(validate_dataloader, dict):
                     for name, dataloader in validate_dataloader.items():
+                        self._log(f"Epoch {epoch} validation ({name}) start")
                         pbar = tqdm(dataloader, total=len(dataloader)//dataloader.batch_size)
                         for batch in pbar:
                             self.on_validation_batch_start()
@@ -177,6 +232,7 @@ class DummySystem():
                             pbar.set_description(f"Epoch {epoch}, Validate {name}, Loss: {_get_item(loss)}")
                             self.on_validation_batch_end()
                 else:
+                    self._log(f"Epoch {epoch} validation start")
                     pbar = tqdm(validate_dataloader, total=len(validate_dataloader)//validate_dataloader.batch_size)
                     for batch in pbar:
                         self.on_validation_batch_start()
@@ -186,8 +242,9 @@ class DummySystem():
                 self.on_validation_epoch_end()
             
             checkpoint_path = os.path.join(self.ckpt_save_dir, f'{self.ckpt_save_name}_{epoch}.pkl')
-            os.makedirs(self.ckpt_save_dir, exist_ok=True)
             self.model.save(checkpoint_path)
+            self._log(f"Saved checkpoint: {checkpoint_path}")
+        self._log("Training finished")
     
     def predict(self):
         # only iterate once
