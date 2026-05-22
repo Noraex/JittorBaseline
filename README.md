@@ -57,7 +57,7 @@ python run.py --task configs/task/train_vm.yaml
 - 增强和 patch 配置：`configs/transform/vm.yaml`
 - 系统配置：`configs/system/vm.yaml`
 
-训练得到的 checkpoint 会保存在 `experiments/` 目录下。当前仓库可以保留一个 baseline：
+每次训练会在 `experiments/` 下新建带时间戳的子目录（如 `experiments/20260522_193045/`），其中包含各 epoch 的 `checkpoint_{epoch}.pkl` 和完整训练日志 `log.txt`。当前仓库可以保留一个 baseline：
 
 ```text
 experiments/checkpoint_0.pkl
