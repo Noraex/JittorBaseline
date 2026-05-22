@@ -1,7 +1,8 @@
 import argparse
 import os
 import random
-from typing import Dict, List
+from copy import deepcopy
+from typing import Any, Dict, List
 
 import jittor as jt
 import numpy as np
@@ -116,8 +117,31 @@ if __name__ == "__main__":
     
     # get system
     system_config = components.get('system', None)
+    train_hyperparams = None
+    if mode == 'train':
+        train_hyperparams = {
+            'task': args.task,
+            'seed': seed,
+            'runtime': runtime,
+            'components': deepcopy(components),
+            'optimizer': deepcopy(task.get('optimizer')),
+            'loss': deepcopy(loss_config),
+            'trainer': deepcopy(trainer_config),
+            'load_ckpt': task.get('load_ckpt'),
+            'writer': deepcopy(writer_config),
+            'data': deepcopy(data_config),
+            'transform': deepcopy(transform_config),
+            'model': deepcopy(model_config) if model_config is not None else None,
+            'system': deepcopy(system_config) if isinstance(system_config, str) else deepcopy(system_config),
+            'jittor': {
+                'use_cuda': int(jt.flags.use_cuda),
+            },
+        }
     if system_config is not None:
-        system_config = load('system', os.path.join('configs/system', system_config))
+        if isinstance(system_config, str):
+            system_config = load('system', os.path.join('configs/system', system_config))
+            if train_hyperparams is not None:
+                train_hyperparams['system'] = deepcopy(system_config)
         system = get_system(
             dataset_module=dataset_module,
             model=model,
@@ -125,6 +149,7 @@ if __name__ == "__main__":
             loss_config=loss_config,
             trainer_config=trainer_config,
             writer=get_writer(**writer_config) if writer_config is not None else None,
+            train_hyperparams=train_hyperparams,
             **system_config,
         )
     else:
