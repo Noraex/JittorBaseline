@@ -1,0 +1,28 @@
+mode: train
+seed: 42
+
+runtime:
+  use_cuda: 1
+
+components:
+  data: train
+  transform: exp_a2_laplace_mild
+  model: vm
+  system: exp_a2_laplace_mild
+
+optimizer:
+  __target__: adam
+  lr: 0.00005
+  weight_decay: 0.0
+
+loss:
+  loss: 1.0
+
+trainer:
+  epochs: 3
+
+writer:
+  __target__: dummy
+
+# Set this to the checkpoint that scored 55 before running.
+load_ckpt: experiments/best.pkl

@@ -1,0 +1,28 @@
+mode: train
+seed: 42
+
+runtime:
+  use_cuda: 1
+
+components:
+  data: train
+  transform: exp_a_noise_mix
+  model: vm
+  system: exp_a_noise_mix
+
+optimizer:
+  __target__: adam
+  lr: 0.0002
+  weight_decay: 0.0
+
+loss:
+  loss: 1.0
+
+trainer:
+  epochs: 8
+
+writer:
+  __target__: dummy
+
+# Use this for the first Exp A run if experiments/best.pkl is your 52-point model.
+load_ckpt: experiments/best.pkl

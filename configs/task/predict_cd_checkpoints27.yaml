@@ -1,0 +1,20 @@
+mode: predict
+seed: 42
+
+runtime:
+  use_cuda: 1
+
+components:
+  data: predict
+  transform: predict
+  model: vm_cd
+  system: vm
+
+writer:
+  __target__: vm
+  save_dir: results_cd_checkpoints27
+  save_name: denoised
+  output_format: npy
+
+# Replace with the best/last checkpoint from train_cd_checkpoints27.yaml.
+load_ckpt: experiments_cd_checkpoints27/CHANGE_ME/checkpoint_19.pkl

@@ -69,6 +69,10 @@ class AugmentAddNoise(Augment):
     noise_std_min: float
     
     noise_std_max: float
+
+    noise_type: str="laplace"
+
+    gaussian_p: float=0.5
     
     @classmethod
     def parse(cls, **kwargs) -> 'AugmentAddNoise':
@@ -79,7 +83,17 @@ class AugmentAddNoise(Augment):
         pc = asset.sampled_vertices
         assert pc is not None, "sampled_vertices is None, cannot apply AugmentAddNoise"
         noise_std = np.random.uniform(self.noise_std_min, self.noise_std_max)
-        noise = np.random.laplace(0, noise_std, size=pc.shape)
+        if self.noise_type == "gaussian":
+            noise = np.random.normal(0, noise_std, size=pc.shape)
+        elif self.noise_type == "mixed":
+            if np.random.rand() < self.gaussian_p:
+                noise = np.random.normal(0, noise_std, size=pc.shape)
+            else:
+                noise = np.random.laplace(0, noise_std, size=pc.shape)
+        elif self.noise_type == "laplace":
+            noise = np.random.laplace(0, noise_std, size=pc.shape)
+        else:
+            raise ValueError(f"Unknown noise_type: {self.noise_type}")
         asset.sampled_vertices_noisy = pc + noise
 
 @dataclass(frozen=True)

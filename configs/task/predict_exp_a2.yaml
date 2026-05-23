@@ -1,0 +1,20 @@
+mode: predict
+seed: 42
+
+runtime:
+  use_cuda: 1
+
+components:
+  data: predict
+  transform: predict
+  model: vm
+  system: vm
+
+writer:
+  __target__: vm
+  save_dir: results_exp_a2
+  save_name: denoised
+  output_format: npy
+
+# Replace this with the best checkpoint produced by train_exp_a2_finetune.yaml.
+load_ckpt: experiments_exp_a2_laplace_mild/CHANGE_ME/checkpoint_0.pkl

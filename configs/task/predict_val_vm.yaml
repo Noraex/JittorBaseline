@@ -1,0 +1,20 @@
+mode: predict
+seed: 42
+
+runtime:
+  use_cuda: 1
+
+components:
+  data: predict_val
+  transform: predict
+  model: vm
+  system: vm
+
+writer:
+  __target__: vm
+  save_dir: results_val
+  save_name: denoised
+  output_format: npy
+
+# Replace this with the checkpoint you want to rank locally.
+load_ckpt: experiments/best.pkl

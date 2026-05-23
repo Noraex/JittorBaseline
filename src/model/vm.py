@@ -30,6 +30,8 @@ class VelocityModule(ModelSpec):
         self.predict_patch_size = cfg.get('predict_patch_size', 1000)
         self.predict_seed_k = cfg.get('predict_seed_k', 6)
         self.predict_seed_k_alpha = cfg.get('predict_seed_k_alpha', 1)
+        self.cd_loss_weight = cfg.get('cd_loss_weight', 0.0)
+        self.cd_loss_points = cfg.get('cd_loss_points', self.num_train_points)
         
         # networks
         self.encoder = FeatureExtraction(
@@ -58,7 +60,7 @@ class VelocityModule(ModelSpec):
         feat = self.encoder(pc_mix)  # (B, N, F)
         F_dim = feat.shape[2]
         
-        # gather
+        # gather supervised points
         feat = feat[:, pnt_idx, :]
         pc_noisy = pc_noisy[:, pnt_idx, :]
         pc_mix = pc_mix[:, pnt_idx, :]
@@ -73,6 +75,18 @@ class VelocityModule(ModelSpec):
         ).reshape(B, len(pnt_idx), d) # type: ignore
         
         loss = (((pred_dir - grad_dir_t_target) ** 2.0) / self.dsm_sigma).sum(dim=-1).mean()
+
+        if self.cd_loss_weight > 0:
+            pred_clean = pc_noisy + pred_dir
+            if self.cd_loss_points < len(pnt_idx):
+                cd_idx = get_random_indices(len(pnt_idx), self.cd_loss_points)
+                pred_clean_cd = pred_clean[:, cd_idx, :]
+                pc_clean_cd = pc_clean[:, cd_idx, :]
+            else:
+                pred_clean_cd = pred_clean
+                pc_clean_cd = pc_clean
+            cd_loss = chamfer_distance(pred_clean_cd, pc_clean_cd)
+            loss = loss + self.cd_loss_weight * (cd_loss / self.dsm_sigma)
         
         return loss
 
@@ -343,6 +357,16 @@ def normalize_pcl(pc, center, scale):
 
 def denormalize_pcl(pc, center, scale):
     return pc * scale + center
+
+def chamfer_distance(gen, ref):
+    """
+    gen, ref: (B, N, 3)
+    Returns squared bidirectional Chamfer distance with batch mean reduction.
+    """
+    dist = ((gen.unsqueeze(2) - ref.unsqueeze(1)) ** 2).sum(-1)
+    dist1 = jt.min(dist, dim=2)
+    dist2 = jt.min(dist, dim=1)
+    return dist1.mean(dim=1).mean() + dist2.mean(dim=1).mean()
 
 def chamfer_distance_unit_sphere(gen, ref, batch_reduction='mean', point_reduction='mean'):
     """

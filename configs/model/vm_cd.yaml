@@ -1,0 +1,16 @@
+__target__: VelocityModule
+frame_knn: 16
+num_train_points: 128
+feat_embedding_dim: 256
+decoder_hidden_dim: 64
+dsm_sigma: 0.01
+
+# Adds a patch-level Chamfer term to the supervised displacement objective.
+# Keep this conservative first; too much CD pressure can over-smooth details.
+cd_loss_weight: 0.2
+cd_loss_points: 128
+
+predict_num_steps: 2
+predict_patch_size: 1000
+predict_seed_k: 6
+predict_seed_k_alpha: 1

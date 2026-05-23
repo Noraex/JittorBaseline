@@ -1,0 +1,4 @@
+__target__: vm
+
+ckpt_save_dir: experiments_exp_a2_laplace_mild
+ckpt_save_name: checkpoint
