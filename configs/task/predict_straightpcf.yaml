@@ -1,0 +1,19 @@
+mode: predict
+seed: 2020
+
+runtime:
+  use_cuda: 1
+
+components:
+  data: predict
+  transform: straightpcf
+  model: straightpcf
+  system: straightpcf
+
+writer:
+  __target__: vm
+  save_dir: results_straightpcf
+  save_name: denoised
+  output_format: npy
+
+load_ckpt: null

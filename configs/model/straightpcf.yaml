@@ -1,0 +1,24 @@
+__target__: StraightPCF
+frame_knn: 32
+tot_its: 2
+num_modules: 4
+num_train_points: 128
+dsm_sigma: 0.01
+
+# Direction stack, matching the paper/code CVM stage.
+velocity_feat_embedding_dim: 256
+velocity_decoder_hidden_dim: 128
+velocity_ckpt: null
+cvm_ckpt: null
+
+# Distance-estimation head, matching train_straightpcf.py defaults.
+feat_embedding_dim: 128
+decoder_hidden_dim: 64
+distance_estimation: true
+finetune_loss_weight: 200.0
+
+predict_num_steps: 1
+predict_patch_size: 1000
+predict_seed_k: 6
+predict_seed_k_alpha: 1
+

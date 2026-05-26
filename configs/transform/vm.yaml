@@ -9,6 +9,7 @@ train_transform:
     - __target__: add_noise
       noise_std_min: 0.005
       noise_std_max: 0.020
+      noise_type: gaussian
     
     - __target__: linear
       scale: [0.8, 1.2]

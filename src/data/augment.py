@@ -96,6 +96,14 @@ class AugmentAddNoise(Augment):
             raise ValueError(f"Unknown noise_type: {self.noise_type}")
         asset.sampled_vertices_noisy = pc + noise
 
+        noise_l1 = np.random.normal(0, self.noise_std_min, size=pc.shape)
+        noise_l2 = np.random.normal(0, self.noise_std_max, size=pc.shape)
+        asset.sampled_vertices_noisy_l1 = pc + noise_l1
+        asset.sampled_vertices_noisy_l2 = pc + noise_l2
+        if asset.meta is None:
+            asset.meta = {}
+        asset.meta['noise_std'] = noise_std
+
 @dataclass(frozen=True)
 class AugmentLinear(Augment):
     
@@ -152,40 +160,47 @@ class AugmentPatch(Augment):
     def apply(self, asset: Asset, **kwargs):
         pc = asset.sampled_vertices
         pc_noisy = asset.sampled_vertices_noisy
+        pc_noisy_l2 = asset.sampled_vertices_noisy_l2
         
         assert pc is not None
         assert pc_noisy is not None
+        if pc_noisy_l2 is None:
+            pc_noisy_l2 = pc_noisy
         
-        N = pc_noisy.shape[0]
+        N = pc_noisy_l2.shape[0]
         
         seed_idx = np.random.permutation(N)[:self.num_patches]   # (P,)
-        seed_points = pc_noisy[seed_idx]                         # (P, 3)
+        seed_points = pc_noisy_l2[seed_idx]                      # (P, 3)
         
-        tree = cKDTree(pc_noisy)
+        tree = cKDTree(pc_noisy_l2)
         _, nn_idx = tree.query(seed_points, k=self.patch_size)   # (P, M)
 
-        pat_A = pc_noisy[nn_idx]  # (P, M, 3)
-        pat_B = pc[nn_idx]        # (P, M, 3)
+        pat_A_l2 = pc_noisy_l2[nn_idx]  # (P, M, 3)
+        pat_B = pc[nn_idx]              # (P, M, 3)
 
-        l1, l2 = 1e-8, 1.0
-        t = np.random.rand(self.num_patches, self.patch_size, 1)
-        t = (l2 - l1) * t + l1
-        
-        pat_t = t * pat_B + (1 - t) * pat_A
-        seed_points_t = (
-            t[:, 0:1, :] * pc[seed_idx][:, None, :] +
-            (1 - t[:, 0:1, :]) * pc_noisy[seed_idx][:, None, :]
-        )
-        
-        pat_A = pat_A - seed_points_t
-        pat_B = pat_B - seed_points_t
-        pat_t = pat_t - seed_points_t
-        
         if asset.meta is None:
             asset.meta = {}
-        asset.meta['pc_noisy'] = pat_A
-        asset.meta['pc_clean'] = pat_B
-        asset.meta['pc_mix'] = pat_t
+        if self.train_cvm_network:
+            t = np.random.uniform(1e-8, 1.0, size=(self.num_patches, 1, 1))
+            seed_points_t = (
+                t * pc[seed_idx][:, None, :] +
+                (1 - t) * pc_noisy_l2[seed_idx][:, None, :]
+            )
+            asset.meta['pc_noisy_l2'] = pat_A_l2
+            asset.meta['pc_clean'] = pat_B
+            asset.meta['seed_points_t'] = seed_points_t
+            asset.meta['original_time_step'] = t.reshape(self.num_patches)
+        else:
+            t = np.random.uniform(1e-8, 1.0, size=(self.num_patches, self.patch_size, 1))
+            pat_t = t * pat_B + (1 - t) * pat_A_l2
+            seed_points_t = (
+                t[:, 0:1, :] * pc[seed_idx][:, None, :] +
+                (1 - t[:, 0:1, :]) * pc_noisy_l2[seed_idx][:, None, :]
+            )
+
+            asset.meta['pc_noisy'] = pat_A_l2 - seed_points_t
+            asset.meta['pc_clean'] = pat_B - seed_points_t
+            asset.meta['pc_mix'] = pat_t - seed_points_t
 
 def get_augments(*args) -> List[Augment]:
     MAP = {
