@@ -1,0 +1,104 @@
+# =========================
+# 数据集与压缩包（体积大，需本地解压）
+# =========================
+dataset_train/
+dataset_test_noisy/
+dataset_test/
+*.tar.gz
+*.tar
+*.zip
+
+# Mesh 点云缓存（tools/build_mesh_cache.py 生成）
+cache_asdn_pointclouds/
+cache_*/
+
+# =========================
+# 训练 / 推理产物
+# =========================
+experiments/
+results/
+*.pkl
+*.pth
+*.pt
+*.ckpt
+*.safetensors
+
+# =========================
+# Python
+# =========================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+pip-wheel-metadata/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+.hypothesis/
+
+# =========================
+# 虚拟环境 / Conda
+# =========================
+.env
+.venv/
+venv/
+ENV/
+env/
+.conda/
+
+# =========================
+# Jittor 编译缓存
+# =========================
+.jittor/
+.jittor_cache/
+
+# =========================
+# IDE / 编辑器
+# =========================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.pydevproject
+.settings/
+
+# =========================
+# 系统与临时文件
+# =========================
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.bak
+
+# 误复制的 datalist 副本
+datalist copy/
+
+# =========================
+# 提交打包产物
+# =========================
+result.zip

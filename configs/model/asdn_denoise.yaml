@@ -1,0 +1,14 @@
+__target__: ASDNDenoiseModule
+backbone: unet
+frame_knn: 32
+# Stage-1 ScaleNet：本次自训 classify checkpoint_16
+classify_ckpt: experiments/stage1_classify/20260605_053315/checkpoints/checkpoint_16.pkl
+freeze_classify: true
+info_cd_weight: 1.0
+use_full_patch: true
+
+# 推理（对齐 ASDN test_competition / test_ASDN）
+predict_num_steps: 2
+predict_patch_size: 1000
+predict_seed_k: 6
+predict_seed_k_alpha: 10

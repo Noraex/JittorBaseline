@@ -1,0 +1,35 @@
+# ASDN Stage-2：InfoCD + 自适应深度去噪（需 Stage-1 classify 权重）
+
+mode: train
+seed: 2024
+
+runtime:
+  use_cuda: 1
+
+components:
+  data: train
+  transform: asdn
+  model: asdn_denoise
+  system: asdn
+
+optimizer:
+  __target__: adam
+  lr: 0.0005
+  weight_decay: 0.0
+
+loss:
+  loss: 1.0
+
+trainer:
+  epochs: 20
+  patches_per_shape: 20
+  sched_patience: 2
+  sched_factor: 0.5
+  min_lr: 1.0e-6
+  mesh_cache_dir: ./cache_asdn_pointclouds
+
+writer:
+  __target__: dummy
+
+# 若 Stage-1 在 starter 内训练，可改为：
+# 并在 configs/model/asdn_denoise.yaml 设 classify_ckpt: experiments/asdn_classify/checkpoint_49.pkl

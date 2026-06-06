@@ -1,0 +1,20 @@
+# ASDN 推理；输出目录由 run.py 自动设为 experiments/predict/<timestamp>/outputs/
+
+mode: predict
+seed: 2024
+
+runtime:
+  use_cuda: 1
+
+components:
+  data: predict
+  transform: asdn
+  model: asdn_denoise
+  system: asdn
+
+load_ckpt: experiments/stage2_denoise/20260603_134750/checkpoints/checkpoint_17.pkl
+
+writer:
+  __target__: asdn
+  save_name: denoised
+  output_format: npy
