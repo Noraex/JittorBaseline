@@ -1,0 +1,12 @@
+__target__: ASDNModule
+d_out: 16
+nsample: 8
+stride_list: [3, 2, 1, 1]
+patch_size: 256
+loss_type: info_cd
+loss_weight_disp: 0.0
+predict_patch_size: 256
+predict_seed_k: 2
+predict_seed_k_alpha: 8
+predict_num_steps: 1
+predict_step_scale: 1.0

@@ -1,0 +1,21 @@
+mode: predict
+seed: 2024
+
+runtime:
+  use_cuda: 1
+
+components:
+  data: predict
+  transform: asdn
+  model: asdn
+  system: asdn
+
+writer:
+  __target__: asdn
+  save_dir: results_asdn
+  save_name: denoised
+  output_format: npy
+
+# Replace this with your trained checkpoint path, for example:
+# experiments_asdn/20260610_120000/checkpoint_199.pkl
+load_ckpt: checkpoints/asdn_best.pkl

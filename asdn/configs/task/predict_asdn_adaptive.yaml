@@ -1,0 +1,20 @@
+mode: predict
+seed: 2024
+
+runtime:
+  use_cuda: 1
+
+components:
+  data: predict
+  transform: asdn
+  model: asdn_adaptive
+  system: asdn
+
+writer:
+  __target__: asdn
+  save_dir: results_asdn_adaptive
+  save_name: denoised
+  output_format: npy
+
+# Replace with the adaptive ASDN checkpoint trained by train_asdn_adaptive.yaml.
+load_ckpt: checkpoints/asdn_adaptive_best.pkl

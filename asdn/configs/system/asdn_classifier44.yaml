@@ -1,0 +1,4 @@
+__target__: asdn
+
+ckpt_save_dir: experiments_asdn_classifier44
+ckpt_save_name: checkpoint

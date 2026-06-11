@@ -1,0 +1,19 @@
+mode: predict
+seed: 2024
+
+runtime:
+  use_cuda: 1
+
+components:
+  data: predict_debug
+  transform: asdn_debug
+  model: asdn_debug
+  system: asdn_debug
+
+writer:
+  __target__: asdn
+  save_dir: results_asdn_debug
+  save_name: denoised
+  output_format: npy
+
+load_ckpt: experiments_debug/20260610_170541/checkpoint_0.pkl

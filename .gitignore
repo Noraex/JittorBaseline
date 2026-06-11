@@ -16,12 +16,23 @@ dataset_test_noisy/
 
 # Prediction outputs and submission artifacts
 results/
+results_*/
 result.zip
+result_*.zip
 release/
 
 # Experiments: keep the small baseline checkpoint, ignore other generated runs
 experiments/*
 !experiments/checkpoint_0.pkl
+asdn/experiments*/
+asdn/results*/
+asdn/smoke_noisy/
+asdn/checkpoints/
+asdn/**/*.pkl
+!asdn/experiments_classifier/
+!asdn/experiments_classifier/20260610_203802/
+!asdn/experiments_classifier/20260610_203802/classifier_44.pkl
+asdn/**/*.npy
 
 # Local/editor files
 .DS_Store

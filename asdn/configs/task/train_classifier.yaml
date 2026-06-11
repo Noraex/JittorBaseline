@@ -1,0 +1,27 @@
+mode: train
+seed: 2024
+
+runtime:
+  use_cuda: 1
+
+components:
+  data: train_classifier
+  transform: asdn
+  model: classifier
+  system: asdn_classifier
+
+optimizer:
+  __target__: adam
+  lr: 0.0001
+  weight_decay: 0.0
+
+loss:
+  loss: 1.0
+
+trainer:
+  epochs: 800
+
+writer:
+  __target__: dummy
+
+load_ckpt: null

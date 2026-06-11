@@ -1,0 +1,3 @@
+__target__: ASDNClassifierModule
+frame_knn: 8
+embedding_dim: 64

@@ -1,0 +1,40 @@
+train_transform:
+  augments:
+    - __target__: sample
+      num_samples: 2048
+      num_vertex_samples: 0
+    - __target__: normalize_pc
+    - __target__: add_noise
+      noise_std_min: 0.005
+      noise_std_max: 0.020
+      noise_type: mixed
+      gaussian_p: 0.5
+    - __target__: linear
+      scale: [0.8, 1.2]
+      rotate_x_range: [-180, 180]
+      rotate_y_range: [-180, 180]
+      rotate_z_range: [-180, 180]
+      scale_p: 0.5
+      rotate_p: 0.5
+    - __target__: patch_asdn
+      patch_size: 256
+      num_patches: 1
+      patch_ratio: 1.2
+
+validate_transform:
+  augments:
+    - __target__: sample
+      num_samples: 2048
+      num_vertex_samples: 0
+    - __target__: normalize_pc
+    - __target__: add_noise
+      noise_std_min: 0.015
+      noise_std_max: 0.015
+      noise_type: gaussian
+    - __target__: patch_asdn
+      patch_size: 256
+      num_patches: 1
+      patch_ratio: 1.2
+
+predict_transform:
+  augments: []

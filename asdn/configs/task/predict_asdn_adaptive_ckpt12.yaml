@@ -1,0 +1,19 @@
+mode: predict
+seed: 2024
+
+runtime:
+  use_cuda: 1
+
+components:
+  data: predict
+  transform: asdn
+  model: asdn_adaptive
+  system: asdn
+
+writer:
+  __target__: asdn
+  save_dir: results_asdn_adaptive_ckpt12
+  save_name: denoised
+  output_format: npy
+
+load_ckpt: experiments_asdn/20260611_101516/checkpoint_12.pkl

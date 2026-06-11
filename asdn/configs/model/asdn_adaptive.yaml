@@ -1,0 +1,18 @@
+__target__: ASDNModule
+d_out: 32
+nsample: 16
+stride_list: [4, 3, 2, 1]
+patch_size: 1000
+loss_type: info_cd
+loss_weight_disp: 0.0
+predict_patch_size: 1000
+predict_seed_k: 5
+predict_seed_k_alpha: 10
+predict_num_steps: 1
+predict_step_scale: 1.0
+
+use_adaptive_classifier: True
+classifier_frame_knn: 32
+classifier_embedding_dim: 256
+
+classifier_ckpt: experiments_classifier/20260610_203802/classifier_44.pkl
