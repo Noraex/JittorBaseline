@@ -33,6 +33,19 @@ def info_cd_loss(pred: jt.Var, ref: jt.Var) -> jt.Var:
     return 0.5 * (info1.mean(dim=1) + info2.mean(dim=1))
 
 
+def info_cd_original_scale_loss(pred: jt.Var, ref: jt.Var) -> jt.Var:
+    dist = ((pred.unsqueeze(2) - ref.unsqueeze(1)) ** 2).sum(dim=-1)
+    dist1 = jt.min(dist, dim=2)
+    dist2 = jt.min(dist, dim=1)
+    d1 = jt.sqrt(jt.maximum(dist1, 1e-9))
+    d2 = jt.sqrt(jt.maximum(dist2, 1e-9))
+    e1 = jt.exp(-0.5 * d1)
+    e2 = jt.exp(-0.5 * d2)
+    info1 = -jt.log(e1 / ((e1.sum(dim=-1, keepdims=True) + 1e-7) ** 1e-7) + 1e-9)
+    info2 = -jt.log(e2 / ((e2.sum(dim=-1, keepdims=True) + 1e-7) ** 1e-7) + 1e-9)
+    return (info1.sum() + info2.sum()) / (2.0 * pred.shape[0])
+
+
 class ASDNFeatureExtraction(jt.nn.Module):
     def __init__(
         self,
@@ -119,10 +132,14 @@ class ASDNModule(ModelSpec):
         self.predict_seed_k_alpha = cfg.get("predict_seed_k_alpha", 10)
         self.predict_num_steps = cfg.get("predict_num_steps", 1)
         self.predict_step_scale = cfg.get("predict_step_scale", 1.0)
+        self.predict_fixed_depth = cfg.get("predict_fixed_depth", None)
+        self.predict_merge_mode = cfg.get("predict_merge_mode", "nearest")
+        self.predict_merge_sigma = cfg.get("predict_merge_sigma", 1.0)
         self.loss_type = cfg.get("loss_type", "info_cd")
         self.loss_weight_disp = cfg.get("loss_weight_disp", 0.0)
         self.use_adaptive_classifier = cfg.get("use_adaptive_classifier", False)
         self.classifier_ckpt = cfg.get("classifier_ckpt", None)
+        self.rho_clip_for_depth = cfg.get("rho_clip_for_depth", [0.0, 1.0])
         self.net = ASDNFeatureExtraction(
             d_in=cfg.get("d_in", 0),
             d_out=cfg.get("d_out", 32),
@@ -135,6 +152,7 @@ class ASDNModule(ModelSpec):
             self.classifier = ASDNClassifierNet(
                 k=cfg.get("classifier_frame_knn", 32),
                 embedding_dim=cfg.get("classifier_embedding_dim", 256),
+                aggregation=cfg.get("classifier_aggregation", "max"),
             )
             if self.classifier_ckpt:
                 state = jt.load(self.classifier_ckpt)
@@ -155,12 +173,15 @@ class ASDNModule(ModelSpec):
         gamma = 0.396
         depths = []
         for value in rho:
-            value = float(np.clip(value, 0.0, 1.0))
+            if self.rho_clip_for_depth is not None:
+                value = float(np.clip(value, float(self.rho_clip_for_depth[0]), float(self.rho_clip_for_depth[1])))
             depth = int(np.ceil(self.net.num_down_blocks - (self.net.num_down_blocks - 1) * np.log(gamma * value + 1.0)))
             depths.append(max(1, min(self.net.num_down_blocks, depth)))
         return depths
 
     def _predict_disp(self, pc_noisy: jt.Var) -> jt.Var:
+        if self.predict_fixed_depth is not None:
+            return self.net.execute_depth(pc_noisy, int(self.predict_fixed_depth))
         if not self.use_adaptive_classifier:
             return self.net(pc_noisy)
         disps = []
@@ -170,9 +191,9 @@ class ASDNModule(ModelSpec):
 
     def load(self, path: str):
         state = jt.load(path)
-        if self.use_adaptive_classifier and self.classifier_ckpt and isinstance(state, dict):
-            # The ASDN checkpoint may contain classifier.* keys from the run that
-            # produced it. Keep the classifier specified by classifier_ckpt fixed.
+        if isinstance(state, dict):
+            # The ASDN checkpoint may contain classifier.* keys from adaptive
+            # runs. Keep prediction-time classifier choices explicit.
             state = {
                 k: v
                 for k, v in state.items()
@@ -185,6 +206,8 @@ class ASDNModule(ModelSpec):
         pred = pc_noisy + pred_disp
         if self.loss_type == "info_cd":
             loss = info_cd_loss(pred, pc_clean).mean()
+        elif self.loss_type == "info_cd_original":
+            loss = info_cd_original_scale_loss(pred, pc_clean).mean()
         elif self.loss_type == "chamfer":
             loss = chamfer_distance(pred, pc_clean).mean()
         else:
@@ -222,6 +245,8 @@ class ASDNModule(ModelSpec):
                     patch_size=self.predict_patch_size,
                     seed_k=self.predict_seed_k,
                     seed_k_alpha=self.predict_seed_k_alpha,
+                    merge_mode=self.predict_merge_mode,
+                    merge_sigma=self.predict_merge_sigma,
                 )
             outputs.append({"pc_denoised": pc_next.numpy().astype(np.float32)})
         return outputs
@@ -254,6 +279,8 @@ def patch_based_denoise(
     patch_size: int = 1000,
     seed_k: int = 5,
     seed_k_alpha: int = 10,
+    merge_mode: str = "nearest",
+    merge_sigma: float = 1.0,
 ) -> jt.Var:
     points = pcl_noisy.numpy().astype(np.float32)
     n_points = points.shape[0]
@@ -285,14 +312,30 @@ def patch_based_denoise(
         denoised_patches.append(denoised.numpy())
     denoised_patches = np.concatenate(denoised_patches, axis=0) + seed_points[:, None, :]
 
-    out = points.copy()
-    for patch_id in range(num_patches):
-        assigned = np.where(best_patch == patch_id)[0]
-        if assigned.size == 0:
-            continue
-        local = {int(global_idx): local_idx for local_idx, global_idx in enumerate(nn_idx[patch_id])}
-        for global_idx in assigned:
-            local_idx = local.get(int(global_idx))
-            if local_idx is not None:
-                out[global_idx] = denoised_patches[patch_id, local_idx]
+    if merge_mode == "nearest":
+        out = points.copy()
+        for patch_id in range(num_patches):
+            assigned = np.where(best_patch == patch_id)[0]
+            if assigned.size == 0:
+                continue
+            local = {int(global_idx): local_idx for local_idx, global_idx in enumerate(nn_idx[patch_id])}
+            for global_idx in assigned:
+                local_idx = local.get(int(global_idx))
+                if local_idx is not None:
+                    out[global_idx] = denoised_patches[patch_id, local_idx]
+    elif merge_mode == "weighted":
+        sigma = max(float(merge_sigma), 1e-6)
+        out_sum = np.zeros_like(points, dtype=np.float32)
+        weight_sum = np.zeros((n_points, 1), dtype=np.float32)
+        for patch_id in range(num_patches):
+            patch_idx = nn_idx[patch_id].astype(np.int64)
+            patch_dist = norm_dists[patch_id].astype(np.float32)
+            weights = np.exp(-patch_dist / sigma).astype(np.float32)[:, None]
+            np.add.at(out_sum, patch_idx, denoised_patches[patch_id].astype(np.float32) * weights)
+            np.add.at(weight_sum, patch_idx, weights)
+        covered = weight_sum[:, 0] > 0
+        out = points.copy()
+        out[covered] = out_sum[covered] / weight_sum[covered]
+    else:
+        raise ValueError(f"unknown ASDN predict_merge_mode: {merge_mode}")
     return jt.array(out.astype(np.float32))

@@ -1,0 +1,20 @@
+mode: predict
+seed: 2024
+
+runtime:
+  use_cuda: 1
+
+components:
+  data: predict
+  transform: asdn_release_v2
+  model: asdn_release_v2
+  system: asdn
+
+writer:
+  __target__: asdn
+  save_dir: results_asdn_release_v2
+  save_name: denoised
+  output_format: npy
+
+# Replace with the selected main-network checkpoint.
+load_ckpt: experiments_asdn_release_v2/RUN_ID/checkpoint_BEST.pkl

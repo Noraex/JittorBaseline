@@ -1,0 +1,5 @@
+__target__: ASDNClassifierModule
+frame_knn: 32
+embedding_dim: 256
+aggregation: mean
+rho_clip: null

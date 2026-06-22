@@ -1,4 +1,4 @@
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 import jittor as jt
 import numpy as np
@@ -23,7 +23,7 @@ def _entropy_numpy(points: np.ndarray) -> float:
     return float(-(prob * np.log(prob + 1e-8)).sum())
 
 
-def entropy_ratio_target(pc_noisy: jt.Var, pc_clean: jt.Var) -> jt.Var:
+def entropy_ratio_target(pc_noisy: jt.Var, pc_clean: jt.Var, rho_clip: Optional[List[float]] = None) -> jt.Var:
     noisy_np = pc_noisy.numpy()
     clean_np = pc_clean.numpy()
     targets = []
@@ -31,15 +31,24 @@ def entropy_ratio_target(pc_noisy: jt.Var, pc_clean: jt.Var) -> jt.Var:
         clean_entropy = max(_entropy_numpy(clean), 1e-6)
         noisy_entropy = _entropy_numpy(noisy)
         targets.append(noisy_entropy / clean_entropy)
-    # Original ASDN classifier uses tanh output, so clamp the target into its
-    # representable positive range for stable competition-data pretraining.
-    targets = np.clip(np.array(targets, dtype=np.float32), 0.0, 1.0)
+    targets = np.array(targets, dtype=np.float32)
+    if rho_clip is not None:
+        targets = np.clip(targets, float(rho_clip[0]), float(rho_clip[1]))
     return jt.array(targets).reshape(-1, 1)
 
 
+def lambda_from_rho(rho: jt.Var, gamma: float = 0.396, num_layers: int = 4) -> jt.Var:
+    rho = jt.maximum(rho, 0.0)
+    lam = jt.ceil(num_layers - (num_layers - 1) * jt.log(gamma * rho + 1.0))
+    return jt.minimum(jt.maximum(lam, 2.0), float(num_layers))
+
+
 class EdgeConv(jt.nn.Module):
-    def __init__(self, in_channels: int, out_channels: int):
+    def __init__(self, in_channels: int, out_channels: int, aggregation: str = "max"):
         super().__init__()
+        if aggregation not in {"max", "mean"}:
+            raise ValueError(f"unknown EdgeConv aggregation: {aggregation}")
+        self.aggregation = aggregation
         self.mlp = jt.nn.Sequential(
             jt.nn.Linear(2 * in_channels, out_channels),
             jt.nn.BatchNorm1d(out_channels),
@@ -63,18 +72,23 @@ class EdgeConv(jt.nn.Module):
         feat = jt.concat([x_i, x_j - x_i], dim=-1)
         out = self.mlp(feat.reshape(-1, feat.shape[-1]))
         out = out.reshape(x.shape[0], x.shape[1], knn_idx.shape[-1], -1)
-        out = jt.max(out, dim=2)
+        if self.aggregation == "max":
+            out = jt.max(out, dim=2)
+        else:
+            # Match the provided Jittor port: scatter-add messages and divide
+            # by neighbor count + 1 before adding the self projection.
+            out = out.sum(dim=2) / float(knn_idx.shape[-1] + 1)
         return out + self.skip(x.reshape(-1, x.shape[-1])).reshape(x.shape[0], x.shape[1], -1)
 
 
 class ASDNClassifierNet(jt.nn.Module):
-    def __init__(self, k: int = 32, embedding_dim: int = 256):
+    def __init__(self, k: int = 32, embedding_dim: int = 256, aggregation: str = "max"):
         super().__init__()
         self.k = k
-        self.conv1 = EdgeConv(3, 16)
-        self.conv2 = EdgeConv(16, 24)
-        self.conv3 = EdgeConv(24, 72)
-        self.conv4 = EdgeConv(16 + 24 + 72, embedding_dim)
+        self.conv1 = EdgeConv(3, 16, aggregation)
+        self.conv2 = EdgeConv(16, 24, aggregation)
+        self.conv3 = EdgeConv(24, 72, aggregation)
+        self.conv4 = EdgeConv(16 + 24 + 72, embedding_dim, aggregation)
         self.head = jt.nn.Sequential(
             jt.nn.Linear(embedding_dim, 128, bias=False),
             jt.nn.ReLU(),
@@ -103,9 +117,11 @@ class ASDNClassifierModule(ModelSpec):
     def __init__(self, model_config, transform_config):
         super().__init__(model_config, transform_config)
         cfg = self.model_config
+        self.rho_clip = cfg.get("rho_clip", None)
         self.net = ASDNClassifierNet(
             k=cfg.get("frame_knn", 32),
             embedding_dim=cfg.get("embedding_dim", 256),
+            aggregation=cfg.get("aggregation", "max"),
         )
 
     def training_step(self, batch: Dict) -> Dict:
@@ -114,8 +130,20 @@ class ASDNClassifierModule(ModelSpec):
         pc_noisy = batch["pc_noisy"].reshape(-1, noisy_size, 3).float32()
         pc_clean = batch["pc_clean"].reshape(-1, clean_size, 3).float32()
         pred = self.net(pc_noisy)
-        target = entropy_ratio_target(pc_noisy, pc_clean)
-        return {"loss": ((pred - target) ** 2).mean()}
+        target = entropy_ratio_target(pc_noisy, pc_clean, self.rho_clip)
+        err = jt.abs(pred - target)
+        pred_lambda = lambda_from_rho(pred)
+        target_lambda = lambda_from_rho(target)
+        return {
+            "loss": ((pred - target) ** 2).mean(),
+            "rho_pred_mean": pred.mean(),
+            "rho_pred_min": jt.min(pred),
+            "rho_pred_max": jt.max(pred),
+            "rho_target_mean": target.mean(),
+            "rho_mae": err.mean(),
+            "lambda_pred_mean": pred_lambda.mean(),
+            "lambda_target_mean": target_lambda.mean(),
+        }
 
     def execute(self, **kwargs) -> Dict:  # type: ignore
         return self.training_step(**kwargs)
