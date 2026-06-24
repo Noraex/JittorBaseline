@@ -2,7 +2,7 @@ mode: train
 debug: False
 
 components:
-  data: train
+  data: train_cached
   transform: straightpcf
   system: straightpcf
   model: straightpcf
@@ -15,4 +15,4 @@ optimizer:
   lr: 0.0001
 
 trainer:
-  epochs: 2
+  epochs: 100

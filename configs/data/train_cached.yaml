@@ -1,5 +1,5 @@
-data_name: &data_name models/model_normalized.obj
-loader: &loader obj
+data_name: &data_name models/clean.npy
+loader: &loader clean_npy
 
 train_dataset:
   shuffle: True
@@ -11,11 +11,9 @@ train_dataset:
     num_files: 10000
     loader: *loader
     data_name: *data_name
-    ignore_check: True
+    ignore_check: False
     data_path:
-      shapenet: [
-        [./datalist/train.txt, 1.0],
-      ]
+      shapenet: [[./datalist/train.txt, 1.0]]
 
 validate_dataset:
   shuffle: False
@@ -26,8 +24,6 @@ validate_dataset:
     use_prob: False
     loader: *loader
     data_name: *data_name
-    ignore_check: True
+    ignore_check: False
     data_path:
-      shapenet: [
-        [./datalist/validate.txt, 1.0],
-      ]
+      shapenet: [[./datalist/validate.txt, 1.0]]

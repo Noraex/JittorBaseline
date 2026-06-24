@@ -2,6 +2,7 @@ from typing import Dict, List, Optional
 
 import jittor as jt
 from jittor import nn
+import numpy as np
 
 from .feature import Decoder, FeatureExtraction
 from .spec import ModelSpec
@@ -27,6 +28,17 @@ class StraightPCF(ModelSpec):
         self.predict_seed_k = cfg.get("predict_seed_k", 6)
         self.predict_seed_k_alpha = cfg.get("predict_seed_k_alpha", 1)
         self.predict_outer_steps = cfg.get("predict_outer_steps", 1)
+        self.predict_stage_scales = cfg.get("predict_stage_scales", [1.0])
+        self.predict_stage_iterations = cfg.get("predict_stage_iterations", [self.tot_its])
+        if len(self.predict_stage_scales) != len(self.predict_stage_iterations):
+            raise ValueError("predict_stage_scales and predict_stage_iterations must have the same length")
+        self.distance_loss_weight = cfg.get("distance_loss_weight", 1.0)
+        self.correspondence_loss_weight = cfg.get("correspondence_loss_weight", 200.0)
+        self.chamfer_loss_weight = cfg.get("chamfer_loss_weight", 25.0)
+        self.p2s_loss_weight = cfg.get("p2s_loss_weight", 25.0)
+        self.metric_num_points = cfg.get("metric_num_points", 128)
+        self._inference_step_scale = 1.0
+        self._inference_iterations = self.tot_its
 
         velocity_cfg = dict(cfg)
         velocity_cfg["feat_embedding_dim"] = cfg.get("velocity_feat_embedding_dim", cfg["feat_embedding_dim"])
@@ -70,9 +82,10 @@ class StraightPCF(ModelSpec):
         curr_step = original_time_step.unsqueeze(1).unsqueeze(2)
         pcl_noisy = curr_step * pcl_clean + (1 - curr_step) * pcl_noisy_L2
 
-        num = jt.sqrt(((pcl_clean - pcl_noisy) ** 2).sum(dim=-1))
-        den = jt.sqrt(((pcl_clean - pcl_noisy_L2) ** 2).sum(dim=-1))
-        ratio = num[:, 0] / den[:, 0]
+        # Since pcl_noisy is the exact linear interpolation, the normalized
+        # remaining distance is analytically 1-t. This avoids a fragile 0/0
+        # division when a sampled noisy point happens to equal its clean pair.
+        ratio = 1.0 - original_time_step
 
         pcl_clean = pcl_clean - pcl_seeds_t
         pcl_noisy = pcl_noisy - pcl_seeds_t
@@ -88,8 +101,28 @@ class StraightPCF(ModelSpec):
             pred_dir = self.velocity_nets[mod].decoder(c=feat.reshape(-1, F_dim)).reshape(B, N, d)
             pcl_noisy = pcl_noisy + (1.0 / self.num_modules) * pred_d.reshape(B, 1, 1) * pred_dir
 
-        finetune_loss = 2e2 * ((pcl_clean - pcl_noisy) ** 2).sum(dim=-1).mean()
-        return (loss + finetune_loss) / self.dsm_sigma
+        correspondence_loss = ((pcl_clean - pcl_noisy) ** 2).sum(dim=-1).mean()
+
+        # Metric-aligned losses are computed on a small random subset. This
+        # follows the competition's squared CD/P2S definitions without the
+        # memory cost of a full 1000 x 1000 pairwise matrix for every patch.
+        metric_n = min(self.metric_num_points, N)
+        metric_idx = jt.array(np.random.permutation(N)[:metric_n]).int32()
+        pred_metric = pcl_noisy[:, metric_idx, :]
+        clean_metric = pcl_clean[:, metric_idx, :]
+        pairwise_dist2 = ((pred_metric.unsqueeze(2) - clean_metric.unsqueeze(1)) ** 2).sum(dim=-1)
+        pred_to_clean, _ = jt.topk(pairwise_dist2, k=1, dim=2, largest=False)
+        clean_to_pred, _ = jt.topk(pairwise_dist2, k=1, dim=1, largest=False)
+        p2s_loss = pred_to_clean.mean()
+        chamfer_loss = p2s_loss + clean_to_pred.mean()
+
+        total_loss = (
+            self.distance_loss_weight * loss
+            + self.correspondence_loss_weight * correspondence_loss
+            + self.chamfer_loss_weight * chamfer_loss
+            + self.p2s_loss_weight * p2s_loss
+        )
+        return total_loss / self.dsm_sigma
 
     @jt.no_grad()
     def denoise_langevin_dynamics(self, pcl_noisy):
@@ -101,12 +134,18 @@ class StraightPCF(ModelSpec):
         F_d = feat_d.shape[2]
         pred_d = self.decoder(c=feat_d.reshape(-1, F_d), B=B, N=N).reshape(B, 1, 1)
 
-        for _ in range(self.tot_its):
+        for _ in range(self._inference_iterations):
             for mod in range(self.num_modules):
                 feat = self.velocity_nets[mod].encoder(pcl_next)
                 F_dim = feat.shape[2]
                 pred_dir = self.velocity_nets[mod].decoder(c=feat.reshape(-1, F_dim)).reshape(B, N, d)
-                pred_disp = (1.0 / self.tot_its) * (1.0 / self.num_modules) * pred_d * pred_dir
+                pred_disp = (
+                    self._inference_step_scale
+                    * (1.0 / self._inference_iterations)
+                    * (1.0 / self.num_modules)
+                    * pred_d
+                    * pred_dir
+                )
                 pcl_next = pcl_next + pred_disp
 
         return pcl_next, None
@@ -141,7 +180,13 @@ class StraightPCF(ModelSpec):
         res = []
         for pc_noisy in pc_noisy_batch:
             pc_next = pc_noisy
-            for _ in range(self.predict_outer_steps):
+            for stage_scale, stage_iterations in zip(
+                self.predict_stage_scales, self.predict_stage_iterations
+            ):
+                self._inference_step_scale = float(stage_scale)
+                self._inference_iterations = int(stage_iterations)
+                if self._inference_iterations <= 0:
+                    raise ValueError("all predict_stage_iterations values must be positive")
                 pc_next = patch_based_denoise(
                     model=self,
                     pcl_noisy=pc_next,
@@ -149,6 +194,8 @@ class StraightPCF(ModelSpec):
                     seed_k=self.predict_seed_k,
                     seed_k_alpha=self.predict_seed_k_alpha,
                 )
+            self._inference_step_scale = 1.0
+            self._inference_iterations = self.tot_its
             res.append({"pc_denoised": pc_next.detach().numpy()})
         return res
 

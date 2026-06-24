@@ -1,11 +1,11 @@
 mode: predict
 debug: False
-load_ckpt: experiments/straightpcf/checkpoint_0.pkl
+load_ckpt: experiments/straightpcf_resume42/checkpoint_31.pkl
 
 components:
   data: predict
   transform: predict
-  system: vm
+  system: straightpcf
   model: straightpcf
 
 writer:

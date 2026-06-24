@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Generated training/evaluation artifacts
+results/
+result.zip
+experiments/
+checkpoints/
+*.pkl
+*.pth
+*.pt

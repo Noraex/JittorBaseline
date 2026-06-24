@@ -35,6 +35,14 @@ class AugmentSample(Augment):
         return AugmentSample(**kwargs)
     
     def apply(self, asset: Asset, **kwargs):
+        # Cached clean point clouds bypass OBJ loading/surface sampling while
+        # still receiving a fresh permutation (and bootstrap if undersized).
+        if asset.sampled_vertices is not None and (asset.vertices is None or asset.faces is None):
+            n = asset.sampled_vertices.shape[0]
+            replace = n < self.num_samples
+            idx = np.random.choice(n, size=self.num_samples, replace=replace)
+            asset.sampled_vertices = asset.sampled_vertices[idx]
+            return
         assert asset.vertices is not None
         assert asset.faces is not None
         sampled_vertices, sampled_normals, sampled_vertex_groups, hidden_states = sample_vertex_groups(
@@ -69,6 +77,18 @@ class AugmentAddNoise(Augment):
     noise_std_min: float
     
     noise_std_max: float
+
+    gaussian_prob: float = 1.0
+    large_gaussian_prob: float = 0.0
+    laplace_prob: float = 0.0
+    anisotropic_prob: float = 0.0
+    large_noise_std_min: float = 0.020
+    large_noise_std_max: float = 0.030
+    laplace_scale_min: float = 0.003
+    laplace_scale_max: float = 0.015
+    density_variation_p: float = 0.0
+    density_drop_min: float = 0.05
+    density_drop_max: float = 0.20
     
     @classmethod
     def parse(cls, **kwargs) -> 'AugmentAddNoise':
@@ -78,9 +98,65 @@ class AugmentAddNoise(Augment):
     def apply(self, asset: Asset, **kwargs):
         pc = asset.sampled_vertices
         assert pc is not None, "sampled_vertices is None, cannot apply AugmentAddNoise"
-        noise_std = np.random.uniform(self.noise_std_min, self.noise_std_max)
-        noise = np.random.laplace(0, noise_std, size=pc.shape)
-        asset.sampled_vertices_noisy = pc + noise
+
+        # Create a local density hole, then bootstrap retained points to keep N
+        # unchanged. Applying the same indices to clean/noisy preserves paired
+        # supervision while teaching robustness to non-uniform sampling.
+        density_applied = False
+        if self.density_variation_p > 0 and np.random.rand() < self.density_variation_p:
+            n = pc.shape[0]
+            drop_ratio = np.random.uniform(self.density_drop_min, self.density_drop_max)
+            drop_count = max(1, min(n - 1, int(n * drop_ratio)))
+            center = pc[np.random.randint(n)]
+            dist2 = ((pc - center) ** 2).sum(axis=1)
+            drop_idx = np.argpartition(dist2, drop_count)[:drop_count]
+            keep_mask = np.ones(n, dtype=bool)
+            keep_mask[drop_idx] = False
+            keep_idx = np.flatnonzero(keep_mask)
+            refill_idx = np.random.choice(keep_idx, size=drop_count, replace=True)
+            idx = np.concatenate([keep_idx, refill_idx])
+            np.random.shuffle(idx)
+            pc = pc[idx]
+            asset.sampled_vertices = pc
+            density_applied = True
+
+        probs = np.asarray([
+            self.gaussian_prob,
+            self.large_gaussian_prob,
+            self.laplace_prob,
+            self.anisotropic_prob,
+        ], dtype=np.float64)
+        if np.any(probs < 0) or probs.sum() <= 0:
+            raise ValueError("noise probabilities must be non-negative with a positive sum")
+        probs /= probs.sum()
+        mode = np.random.choice(4, p=probs)
+
+        if mode == 0:
+            level = np.random.uniform(self.noise_std_min, self.noise_std_max)
+            noise = np.random.randn(*pc.shape) * level
+            noise_type = "gaussian"
+        elif mode == 1:
+            level = np.random.uniform(self.large_noise_std_min, self.large_noise_std_max)
+            noise = np.random.randn(*pc.shape) * level
+            noise_type = "large_gaussian"
+        elif mode == 2:
+            level = np.random.uniform(self.laplace_scale_min, self.laplace_scale_max)
+            noise = np.random.laplace(0.0, level, size=pc.shape)
+            noise_type = "laplace"
+        else:
+            # Independent axis scales; RMS is retained as a scalar descriptor.
+            axis_sigma = np.random.uniform(self.noise_std_min, self.noise_std_max, size=(1, 3))
+            level = float(np.sqrt((axis_sigma ** 2).mean()))
+            noise = np.random.randn(*pc.shape) * axis_sigma
+            noise_type = "anisotropic"
+
+        asset.sampled_vertices_noisy = (pc + noise).astype(np.float32)
+        asset.sampled_vertices = pc.astype(np.float32)
+        if asset.meta is None:
+            asset.meta = {}
+        asset.meta["noise_type"] = noise_type
+        asset.meta["noise_level"] = np.float32(level)
+        asset.meta["density_variation"] = density_applied
 
 @dataclass(frozen=True)
 class AugmentLinear(Augment):

@@ -199,6 +199,7 @@ def patch_based_denoise(model: VelocityModule, pcl_noisy, patch_size=1000, seed_
     assert len(pcl_noisy.shape) == 2
     
     N, d = pcl_noisy.shape
+    pcl_original = pcl_noisy
     num_patches = int(seed_k * N / patch_size)
     pcl_noisy = pcl_noisy.unsqueeze(0)  # (1, N, 3)
     
@@ -245,6 +246,12 @@ def patch_based_denoise(model: VelocityModule, pcl_noisy, patch_size=1000, seed_
     for pidx in range(N):
         patch_id = best_weights_idx[pidx].item()
         mask = (point_idxs[patch_id] == pidx)
-        pcl_out.append(patches_denoised[patch_id][mask])
+        if mask.sum().item() == 0:
+            # Sparse/irregular inputs are not always covered by FPS-centred
+            # KNN patches. Preserve uncovered input points so submission output
+            # always has exactly the same point count and ordering.
+            pcl_out.append(pcl_original[pidx:pidx + 1])
+        else:
+            pcl_out.append(patches_denoised[patch_id][mask])
     pcl_out = jt.concat(pcl_out, dim=0)
     return pcl_out
