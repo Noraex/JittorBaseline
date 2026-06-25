@@ -13,13 +13,25 @@ class VMWriter(DummyWriter):
         self.save_dir = save_dir
         self.save_name = save_name
         self.output_format = output_format
+
+    def _relative_asset_dir(self, asset_path: str, dataset_module=None) -> str:
+        if dataset_module is not None and getattr(dataset_module, "predict_datapath", None) is not None:
+            abs_asset_path = os.path.abspath(asset_path)
+            for datapath in dataset_module.predict_datapath.values():
+                input_root = getattr(datapath, "input_dataset_dir", None)
+                if not input_root:
+                    continue
+                abs_input_root = os.path.abspath(input_root)
+                if os.path.commonpath([abs_asset_path, abs_input_root]) == abs_input_root:
+                    return os.path.dirname(os.path.relpath(abs_asset_path, start=abs_input_root))
+        return os.path.dirname(os.path.basename(asset_path))
     
     def write(self, batch, prediction: List[Dict], dataset_module=None):
         pc_noisy_batch = batch['pc_noisy']
         for i, asset in enumerate(batch['asset']):
             path = asset.path
             assert path is not None, "asset path is None"
-            dirname = os.path.join(self.save_dir, os.path.dirname(path))
+            dirname = os.path.join(self.save_dir, self._relative_asset_dir(path, dataset_module))
             os.makedirs(dirname, exist_ok=True)
             denoised = prediction[i]['pc_denoised']
             if isinstance(denoised, np.ndarray):

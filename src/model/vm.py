@@ -192,13 +192,21 @@ def knn_points(x, y, k):
     nn = jt.stack(nn, dim=0)
     return dist_k, idx, nn
 
-def patch_based_denoise(model: VelocityModule, pcl_noisy, patch_size=1000, seed_k=6, seed_k_alpha=1) -> jt.Var:
+def patch_based_denoise(
+    model: VelocityModule,
+    pcl_noisy,
+    patch_size=1000,
+    seed_k=6,
+    seed_k_alpha=1,
+    fusion_k=1,
+) -> jt.Var:
     """
     pcl_noisy: (N, 3)
     """
     assert len(pcl_noisy.shape) == 2
     
     N, d = pcl_noisy.shape
+    pcl_original = pcl_noisy
     num_patches = int(seed_k * N / patch_size)
     pcl_noisy = pcl_noisy.unsqueeze(0)  # (1, N, 3)
     
@@ -242,9 +250,47 @@ def patch_based_denoise(model: VelocityModule, pcl_noisy, patch_size=1000, seed_
     patches_denoised = jt.concat(patches_denoised, dim=0)
     patches_denoised = patches_denoised + seed_expand
     pcl_out = []
+    fusion_k = int(fusion_k)
     for pidx in range(N):
         patch_id = best_weights_idx[pidx].item()
         mask = (point_idxs[patch_id] == pidx)
-        pcl_out.append(patches_denoised[patch_id][mask])
+        if mask.sum().item() == 0:
+            # Sparse/irregular inputs are not always covered by FPS-centred
+            # KNN patches. Preserve uncovered input points so submission output
+            # always has exactly the same point count and ordering.
+            pcl_out.append(pcl_original[pidx:pidx + 1])
+            continue
+
+        if fusion_k == 1:
+            pcl_out.append(patches_denoised[patch_id][mask])
+            continue
+
+        point_weights = weights[:, pidx]
+        if fusion_k > 1 and fusion_k < num_patches:
+            candidate_weights, candidate_patch_ids = jt.topk(
+                point_weights, k=fusion_k, dim=0, largest=True
+            )
+        else:
+            candidate_weights = point_weights
+            candidate_patch_ids = jt.arange(num_patches)
+
+        weighted_sum = None
+        weight_sum = 0.0
+        for cidx in range(candidate_patch_ids.shape[0]):
+            curr_patch_id = candidate_patch_ids[cidx].item()
+            curr_weight = candidate_weights[cidx]
+            if curr_weight.item() <= 0.0:
+                continue
+            curr_mask = (point_idxs[curr_patch_id] == pidx)
+            if curr_mask.sum().item() == 0:
+                continue
+            curr_point = patches_denoised[curr_patch_id][curr_mask]
+            weighted_sum = curr_point * curr_weight if weighted_sum is None else weighted_sum + curr_point * curr_weight
+            weight_sum = weight_sum + curr_weight
+
+        if weighted_sum is None:
+            pcl_out.append(patches_denoised[patch_id][mask])
+        else:
+            pcl_out.append(weighted_sum / (weight_sum + 1e-8))
     pcl_out = jt.concat(pcl_out, dim=0)
     return pcl_out

@@ -9,4 +9,21 @@ decoder_hidden_dim: 64
 velocity_decoder_hidden_dim: 64
 dsm_sigma: 0.01
 distance_estimation: true
-init_cvm_ckpt: experiments/cvm/checkpoint_1.pkl
+init_cvm_ckpt: experiments/cvm/checkpoint_56.pkl
+
+# Metric-aligned fine-tuning. Pairwise distances use only this many points per
+# patch to keep memory/time bounded.
+distance_loss_weight: 1.0
+correspondence_loss_weight: 200.0
+chamfer_loss_weight: 25.0
+p2s_loss_weight: 25.0
+metric_num_points: 128
+
+# Two-stage inference: a full correction followed by a weaker one-iteration
+# refinement. This is approximately 1.5x the network work of the old stage.
+predict_stage_scales: [1.0, 0.35]
+predict_stage_iterations: [2, 1]
+predict_patch_size: 1000
+predict_seed_k: 6
+predict_seed_k_alpha: 1
+predict_fusion_k: 1

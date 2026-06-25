@@ -9,4 +9,4 @@ decoder_hidden_dim: 64
 velocity_decoder_hidden_dim: 64
 dsm_sigma: 0.01
 distance_estimation: true
-init_cvm_ckpt: experiments/cvm/checkpoint_1.pkl
+init_cvm_ckpt: experiments/cvm/checkpoint_56.pkl

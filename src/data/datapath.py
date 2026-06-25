@@ -50,6 +50,13 @@ class NpyLazyAsset(LazyAsset):
         return asset
 
 @dataclass
+class CleanNpyLazyAsset(LazyAsset):
+    """Load an optional pre-sampled clean point cloud for faster training."""
+    def load(self) -> 'Asset':
+        pc = np.load(self.path).astype(np.float64)
+        return Asset(path=self.path, cls=self.cls, sampled_vertices=pc)
+
+@dataclass
 class Datapath(ConfigSpec):
     """handle input data paths"""
     
@@ -92,6 +99,7 @@ class Datapath(ConfigSpec):
             None: ObjLazyAsset,
             'obj': ObjLazyAsset,
             'npy': NpyLazyAsset,
+            'clean_npy': CleanNpyLazyAsset,
         }
         input_dataset_dir = kwargs.get('input_dataset_dir', '')
         num_files = kwargs.get('num_files', None)
