@@ -1,0 +1,25 @@
+mode: train
+seed: 42
+runtime:
+  use_cuda: 1
+components:
+  data: train
+  transform: dsnet
+  model: dsnet
+  system: dsnet
+optimizer:
+  __target__: adam
+  lr: 0.0001
+  weight_decay: 0.0
+loss:
+  progressive_cd: 1.0
+  disp: 1.0
+  final_chamfer: 25.0
+  final_p2s: 25.0
+  rho: 0.1
+trainer:
+  epochs: 200
+# Set this to the discriminator checkpoint before full training.
+load_ckpt: null
+writer:
+  __target__: dummy

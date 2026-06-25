@@ -1,0 +1,28 @@
+train_dataset:
+  shuffle: true
+  batch_size: 2
+  num_workers: 0
+  datapath:
+    input_dataset_dir: ./dataset_train
+    use_prob: true
+    num_files: 10000
+    loader: obj
+    data_name: models/model_normalized.obj
+    ignore_check: false
+    data_path:
+      shapenet:
+        - [./datalist/train.txt, 1.0]
+
+validate_dataset:
+  shuffle: false
+  batch_size: 1
+  num_workers: 0
+  datapath:
+    input_dataset_dir: ./dataset_train
+    use_prob: false
+    loader: obj
+    data_name: models/model_normalized.obj
+    ignore_check: false
+    data_path:
+      shapenet:
+        - [./datalist/validate.txt, 1.0]

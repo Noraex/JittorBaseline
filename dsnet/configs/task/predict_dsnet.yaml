@@ -1,0 +1,15 @@
+mode: predict
+seed: 42
+runtime:
+  use_cuda: 1
+components:
+  data: predict
+  transform: dsnet
+  model: dsnet
+  system: dsnet
+load_ckpt: experiments/<timestamp>/checkpoint_199.pkl
+writer:
+  __target__: vm
+  save_dir: dsnet/results_dsnet
+  save_name: denoised
+  output_format: npy

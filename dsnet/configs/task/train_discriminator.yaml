@@ -1,0 +1,21 @@
+mode: train
+seed: 42
+runtime:
+  use_cuda: 1
+components:
+  data: train
+  transform: dsnet
+  model: discriminator
+  system: discriminator
+optimizer:
+  __target__: adam
+  lr: 0.0001
+  weight_decay: 0.0
+loss:
+  rho: 1.0
+trainer:
+  epochs: 50
+writer:
+  __target__: dummy
+load_ckpt: null
+

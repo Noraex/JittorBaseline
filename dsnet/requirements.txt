@@ -1,0 +1,7 @@
+jittor
+numpy
+scipy
+trimesh
+omegaconf
+tqdm
+

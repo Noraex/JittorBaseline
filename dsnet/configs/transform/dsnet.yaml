@@ -1,0 +1,46 @@
+train_transform:
+  augments:
+    - __target__: sample
+      num_samples: 32768
+      num_vertex_samples: 1024
+    - __target__: normalize_pc
+    - __target__: dsnet_advanced_noise
+      noise_std_min: 0.005
+      noise_std_max: 0.020
+      gaussian_prob: 0.55
+      large_gaussian_prob: 0.10
+      laplace_prob: 0.20
+      anisotropic_prob: 0.15
+      large_noise_std_min: 0.020
+      large_noise_std_max: 0.030
+      laplace_scale_min: 0.003
+      laplace_scale_max: 0.015
+      density_variation_p: 0.25
+      density_drop_min: 0.05
+      density_drop_max: 0.20
+    - __target__: linear
+      scale: [0.8, 1.2]
+      rotate_x_range: [-180, 180]
+      rotate_y_range: [-180, 180]
+      rotate_z_range: [-180, 180]
+      scale_p: 0.5
+      rotate_p: 0.5
+    - __target__: dsnet_patch
+      patch_size: 1000
+      num_patches: 2
+
+validate_transform:
+  augments:
+    - __target__: sample
+      num_samples: 32768
+      num_vertex_samples: 1024
+    - __target__: normalize_pc
+    - __target__: dsnet_advanced_noise
+      noise_std_min: 0.005
+      noise_std_max: 0.020
+      gaussian_prob: 1.0
+    - __target__: dsnet_patch
+      patch_size: 1000
+      num_patches: 1
+
+predict_transform: null
